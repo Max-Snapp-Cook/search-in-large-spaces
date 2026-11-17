@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "gen": "node pipeline.js",
-    "improve": "node improve.js",
-    "organize": "node organize.js",
-    "validate": "node gameRunner.js",
-    "playtest": "node playtest.js",
-    "playtest:report": "node playtestReport.js",
-    "replay": "node replay.js",
+    "gen": "node src/cli/generate.js",
+    "improve": "node src/cli/improve.js",
+    "organize": "node src/cli/organize.js",
+    "validate": "node src/engine/validate.js",
+    "playtest": "node src/cli/playtest.js",
+    "playtest:report": "node src/cli/report.js",
+    "replay": "node src/cli/replay.js",
+    "benchmark": "node tools/benchmarks/positions.js",
+    "benchmark:game": "node tools/benchmarks/game.js",
+    "benchmark:report": "node tools/benchmarks/report.js",
     "test": "node --test"
   },
   "dependencies": {
