@@ -195,3 +195,86 @@ test("game-tree complexity matches b^d", () => {
   const stats = playoutStats([{ winners: [1], moves: 4, branching: [10, 10, 10, 10] }], 1);
   assert.equal(stats.gameTreeComplexityLog10, 4);
 });
+
+const tutorialFields = `
+  quickStart: ["Reach a total of 5 to win.", "On your turn add 1 or 2."],
+  describeMove(s, m) { return "added " + m; },
+  explainTurn(s, p) { return "The total is " + s.total + ". Add 1 or 2."; },
+  turnPhases: [{ id: "add", name: "Add", how: "Click +1 or +2 to add to the total." }],
+  turnPhase() { return "add"; },
+  tutorial: {
+    steps: [
+      { choose: (s, moves) => moves[0], say: () => "Click +1 to add one." },
+      { choose: (s, moves) => moves[0], say: () => "Your opponent adds one. Press Next." },
+      { choose: (s, moves) => moves[0], say: () => "Click +1 again." },
+      { choose: (s, moves) => moves[0], say: () => "Their turn. Press Next." },
+      { choose: (s, moves) => moves[0], say: () => "Click +1 once more." },
+    ],
+    outro: "Reach 5 to win.",
+  },
+`;
+const tutorialEngine = (overrides = "") => engine(tutorialFields + overrides);
+
+test("games must provide the tutorial text when tutorial validation is required", async (t) => {
+  const missing = await validateJs(t, engine() + view(), { requireTutorial: true });
+  assert.equal(missing.stage, "api");
+  assert.match(missing.errors.join("\n"), /explainTurn\(state, player\) must be a function/);
+  assert.match(missing.errors.join("\n"), /quickStart must be an array of 3 to 5 short strings/);
+
+  const empty = await validateJs(t, tutorialEngine().replace('return "The total is " + s.total + ". Add 1 or 2.";',
+    'return s.total > 2 ? "" : "Add 1 or 2.";') + view(), { playouts: 5 });
+  assert.equal(empty.stage, "playout");
+  assert.match(empty.errors[0], /explainTurn\(state, \d\) must return one or two sentences/);
+
+  const blank = await validateJs(t, tutorialEngine().replace('return "added " + m;', 'return "";') + view(), { playouts: 5 });
+  assert.equal(blank.stage, "playout");
+  assert.match(blank.errors[0], /describeMove\(state, \d\) must return a non-empty string/);
+});
+
+test("tutorial scripts are replayed and must teach at least 3 legal learner moves", async (t) => {
+  const missing = await validateJs(t, tutorialEngine().replace(/  tutorial: \{[\s\S]*?\n  \},\n/, "") + view());
+  assert.equal(missing.stage, "api");
+  assert.match(missing.errors.join("\n"), /GameEngine\.tutorial must be/);
+
+  const illegal = await validateJs(t, tutorialEngine().replace('{ choose: (s, moves) => moves[0], say: () => "Click +1 again." }',
+    '{ choose: () => 7, say: () => "Click +7." }') + view());
+  assert.equal(illegal.stage, "playout");
+  assert.match(illegal.errors[0], /tutorial\.steps\[2\].*choose returned 7, which is not a legal move/);
+
+  const short = await validateJs(t, tutorialEngine().replace('{ choose: (s, moves) => moves[0], say: () => "Click +1 once more." }',
+    '{ say: () => "That is all." }') + view());
+  assert.equal(short.stage, "playout");
+  assert.match(short.errors[0], /only has player 1 make 2 move/);
+
+  const silent = await validateJs(t, tutorialEngine().replace('say: () => "Click +1 to add one."', 'say: () => ""') + view());
+  assert.equal(silent.stage, "playout");
+  assert.match(silent.errors[0], /tutorial\.steps\[0\].*say\(state, move\) must return/);
+});
+
+test("games must name the parts of a turn, and the tutorial must walk the learner through each one", async (t) => {
+  const missing = await validateJs(t, tutorialEngine().replace(/  turnPhases.*\n/, "").replace(/  turnPhase\(.*\n/, "") + view());
+  assert.equal(missing.stage, "api");
+  assert.match(missing.errors.join("\n"), /turnPhases must be an array of 1 to 8 parts of a turn/);
+  assert.match(missing.errors.join("\n"), /turnPhase\(state\) must be a function/);
+
+  const unknown = await validateJs(t, tutorialEngine('turnPhase() { return "roll"; },') + view(), { playouts: 2 });
+  assert.equal(unknown.stage, "playout");
+  assert.match(unknown.errors[0], /turnPhase\(state\) returned "roll", which is not an id in turnPhases/);
+
+  // A second part the script never reaches (the game is made long enough not to end during the tutorial).
+  const parts = 'turnPhases: [{ id: "add", name: "Add", how: "Click +1 or +2." }, { id: "bonus", name: "Bonus", how: "Click Bonus." }],';
+  const long = 'result(s) { return s.total >= 40 ? { winner: 3 - s.turn } : null; },';
+  const skipped = await validateJs(t, tutorialEngine(parts + long) + view(), { playouts: 2 });
+  assert.equal(skipped.stage, "playout");
+  assert.match(skipped.errors[0], /never has player 1 make a move in these parts of a turn: "Bonus" \(bonus\)/);
+
+  const sometimes = await validateJs(t, tutorialEngine(parts.replace('how: "Click Bonus." }', 'how: "Click Bonus.", sometimes: true }') + long) + view(),
+    { playouts: 2 });
+  assert.equal(sometimes.ok, true, sometimes.errors?.join("\n"));
+});
+
+test("explainTurn in hidden games only receives what the player can see", async (t) => {
+  const result = await brokenEights(t, "const t = top(state);\n      const rank",
+    "if (state.deck.some((c) => c !== null)) throw new Error('saw the deck');\n      const t = top(state);\n      const rank");
+  assert.equal(result.ok, true, result.errors.join("\n"));
+});

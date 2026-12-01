@@ -30,6 +30,8 @@ function settingsFor(role, env, overrides) {
 }
 
 export const generationSettings = (env = process.env, overrides = {}) => settingsFor("generation", env, overrides);
+export const styleSettings = (env = process.env, overrides = {}) =>
+  settingsFor("generation", env, { ...(env.STYLE_MODEL ? { model: env.STYLE_MODEL } : {}), ...overrides });
 export const playtestSettings = (env = process.env, overrides = {}) => settingsFor("playtest", env, overrides);
 
 export function createChatModel(settings, options = {}) {

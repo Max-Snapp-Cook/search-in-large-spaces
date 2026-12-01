@@ -26,15 +26,16 @@ If no change has changesRules=true, rulesMarkdown MUST equal the original rules 
 If rules change, provide complete revised rules, not a patch, consistent with every planned change.`;
 
 export const improvementCodeInstructions = `${grounding}
-Implement the supplied plan in the original game.js, preserving all unrelated behavior and visual identity.
-Use the supplied resulting rules as authoritative. Keep GameEngine.rules, mechanics, GameView, agentContext,
-agentObservation (including endgame), describeAction, result, and evaluate consistent with the plan and rules.
+Implement the supplied plan in the original game.js, preserving all unrelated behavior and visual identity (including any supplied style guide).
+Use the supplied resulting rules as authoritative. Keep GameEngine.rules, mechanics, GameView, quickStart, turnPhases,
+turnPhase, tutorial, explainTurn, describeMove, agentContext, agentObservation (including endgame), describeAction, result,
+and evaluate consistent with the plan and rules.
 Follow the entire supplied contract, including determinism, hidden-information masking, and terminal states.
 Review the plan's verification scenarios against your implementation. Do not claim tests were executed.
 Return ONLY the complete game.js in one javascript code block, never a patch or partial implementation.`;
 
 export const improvementRepairInstructions = `${grounding}
-Repair the supplied current code using validator errors while preserving the improvement plan and resulting rules.
+Repair the supplied current code using validator errors while preserving the improvement plan, resulting rules, and any supplied style guide.
 Follow the full contract; review related defects after fixing each reported error.
-The validator exercises GameEngine, GameView, random playouts, hidden information, and the agent interface.
+The validator exercises GameEngine, GameView, the tutorial and coach interface, random playouts, hidden information, and the agent interface.
 Return ONLY the complete corrected game.js in one javascript code block.`;

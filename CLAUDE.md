@@ -32,27 +32,29 @@ node --test tests/gameRunner.test.js                                     # one t
 `MODEL` / `BASE_URL` (BayLeaf, default `openrouter:moonshotai/kimi-k3.1-pro` at
 `https://api.bayleaf.dev/v1`), `GEMINI_MODEL` (default `gemini-3.8-flash`), `MAX_REPAIRS`
 (default 5), `LLM_TIMEOUT` (seconds for a streamed reply to finish, default 1200; timeouts are not retried),
-`RULES=<path to rules.md>` to skip the rules step,
+`LLM_STREAM_RETRIES` (default 3, retries a broken stream and continues from the partial reply via `continuation.js`),
+`RULES=<path to rules.md>` to skip the rules step, `STYLE=<image name in styles/ | a.png,b.jpg | style.md>` to copy an image's art style (`STYLE_MODEL` overrides the model for that vision call), `CLARIFY=false` to skip the design questions,
 `OPEN_GAME=false` to stop it opening the browser. The tests do not call the API.
 
 ## Pipeline
 
 ```
-idea ─▶ rulesPrompt ─▶ rules.md ─▶ translatePrompt (+ contract.md) ─▶ game.js
-                                                                        │
-             ┌──────────── repairPrompt ◀── validator errors ◀── validateGame
+idea ─▶ clarify ─▶ answers ─▶ rulesPrompt ─▶ rules.md (+ design-notes.md, brief.md) ─▶ [STYLE ─▶ style.md] ─▶ translatePrompt (+ contract.md, style) ─▶ game.js
+                                                                                                                                                        │
+             ┌──────────── repairPrompt ◀── validator errors ◀── validateGame ◀─────────────────────────────────────────────────────────────────────────┘
              └─▶ new game.js ─▶ validate again (up to MAX_REPAIRS times)
                                                                         │ ok
                                      outputs/<game>/versions/vNNN/index.html + game.js ─▶ open in browser
 ```
 
-1. **Rules**: the LLM designs a game from the idea as plain-English rules (no code).
-2. **Translate**: the LLM writes `game.js` against `contract.md`, defining `window.GameEngine`
-   (pure logic) and `window.GameView` (rendering and input).
+0. **Clarify** (`src/generation/clarify.js`): when running interactively (and `CLARIFY` is not `false`), the LLM asks up to 5 multiple-choice design questions; answers are saved in `brief.md` and passed to the rules prompt.
+1. **Rules** (`src/generation/designNotes.js`): the LLM designs plain-English rules plus structured design notes after `=== DESIGN NOTES ===`, split into `rules.md` and `design-notes.md`.
+1b. **Style** (`src/generation/style.js`): when `STYLE` is set, a vision call writes a style guide from reference images in `styles/` (cached as `styles/<name>.md` by image hash) and saves `style.md`.
+2. **Translate**: the LLM writes `game.js` against `contract.md`, defining `window.GameEngine` (pure logic, tutorial/coach text, and LLM player interface) and `window.GameView` (rendering and input).
 3. **Validate**: `src/engine/validate.js` loads the game in the real shell page under jsdom, in a child
    process with a 60s timeout. Stages: `load` → `api` → `playout` (random games at min/default/max
-   player counts, checking for mutation, nondeterminism, bad results, and hidden-info leaks) →
-   `ui` (plays through the shell, clicks every board element, undo/restart) → `ai` (short MCTS
+   player counts, checking for mutation, nondeterminism, bad results, hidden-info leaks, agent interface, `turnPhase`, `explainTurn`, and replaying the `tutorial` script on 8 random setups) →
+   `ui` (clicks through the tutorial, plays through the shell with the Coach on, clicks every board element, undo/restart) → `ai` (short MCTS
    searches). A pass returns playout stats (win split, avg moves, branching factor, game-tree
    complexity).
 4. **Repair**: on failure, `repairFeedback` turns the result into an error message and the LLM

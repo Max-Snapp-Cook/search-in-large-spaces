@@ -45,6 +45,7 @@ export async function main(argv = process.argv.slice(2)) {
     return n;
   };
   const timeoutMs = Math.ceil(numeric(values.timeout ?? process.env.LLM_TIMEOUT ?? 1200, "timeout", 0.001, false) * 1000);
+  const streamRetries = numeric(process.env.LLM_STREAM_RETRIES ?? 3, "LLM_STREAM_RETRIES", 0);
   const maxRepairs = numeric(values["max-repairs"] ?? process.env.MAX_REPAIRS ?? 5, "max-repairs", 0);
   const maxPromptChars = numeric(values["max-prompt-chars"] ?? 500_000, "max-prompt-chars", 1);
   const settings = improvementModelSettings(process.env, values);
@@ -62,7 +63,10 @@ export async function main(argv = process.argv.slice(2)) {
     const result = await improveGame({ game, version: values.version, fromPlan, reports: values.report, outputParent: values.out,
       onProgress: console.log, signal: controller.signal, maxRepairs, maxPromptChars, planOnly: values["plan-only"] ?? false,
       modelInfo: { provider: settings.provider, model: settings.model, timeoutMs },
-      request: createImprovementRequester(settings, { timeoutMs, signal: controller.signal, onEvent: event => { if (event.type === "request_progress") console.log(`  ${Math.round(event.elapsedMs / 1000)}s, ${event.outputChars} characters received`); } }) });
+      request: createImprovementRequester(settings, { timeoutMs, streamRetries, signal: controller.signal, onEvent: event => {
+        if (event.type === "request_progress") console.log(`  ${Math.round(event.elapsedMs / 1000)}s, ${event.outputChars} characters received`);
+        if (event.type === "request_retrying") console.log(`${settings.model} failed mid-reply (${event.error}). Retrying in ${Math.round(event.waitMs / 1000)}s (${event.attempt}/${event.maxRetries})...`);
+      } }) });
     console.log(`Plan: ${path.join(result.outDir, "plan.md")}`);
     if (result.metadata.status === "validated") console.log(`Validated revised game: ${path.join(result.gameDir, "index.html")}\nRun a new playtest to evaluate the changes.`);
     else console.log(result.metadata.status === "no_changes" ? "No supported changes proposed; no revised game generated." : "Plan saved; implementation skipped (--plan-only).");

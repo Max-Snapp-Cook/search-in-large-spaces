@@ -25,6 +25,10 @@ Settings are read from `html-gen/.env` first, then the repo-root `.env`. Set
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model |
 | `MAX_REPAIRS` | `5` | Repair attempts after the first; `0` validates once |
 | `LLM_TIMEOUT` | `1200` | Seconds each rules, code, or repair reply may take to finish streaming; a reply that runs out of time is not retried (connection errors, 429s and 5xx are retried twice) |
+| `LLM_STREAM_RETRIES` | `3` | Retries a broken stream and asks the model to continue from the partial reply |
+| `CLARIFY` | on (if TTY) | Set to `false` to skip interactive design questions before rules generation |
+| `STYLE` | — | Image name(s) in `styles/`, file path(s), or a saved `style.md` to match visual style |
+| `STYLE_MODEL` | `MODEL`/`GEMINI_MODEL` | Optional vision model override for describing `STYLE` reference images |
 | `RULES` | — | Path to a `rules.md` from an earlier run; skips the rules step and writes code from it |
 | `OPEN_GAME` | on | Set to `false` to stop the finished game from opening in your browser |
 

@@ -178,18 +178,21 @@ export async function improveGame({ game, version, fromPlan, reports = [], outpu
       metadata.finishedAt = new Date().toISOString(); await save();
       return { outDir, metadata, plan };
     }
+    const style = await optional(path.join(input.gameDir, "style.md"));
     if (layout) {
       versionDir = await createVersion(layout.projectDir, { kind: "improvement", parentVersion: layout.version, plan: path.relative(layout.projectDir, outDir) });
       metadata.versionDir = versionDir;
       await fs.writeFile(path.join(versionDir, "rules.md"), plan.rulesMarkdown);
+      if (style) await fs.writeFile(path.join(versionDir, "style.md"), style);
       onProgress(`Writing revised game to ${versionDir}`);
     }
     metadata.status = "implementing"; await save();
-    const code = extractCode(await ask("implement", improvementCodeInstructions, { code: input.code, rules: plan.rulesMarkdown, plan, contract }));
+    const styleInput = style ? { style } : {};
+    const code = extractCode(await ask("implement", improvementCodeInstructions, { code: input.code, rules: plan.rulesMarkdown, plan, contract, ...styleInput }));
     metadata.status = "validating"; await save();
     const result = await repairUntilPlayable({ code, rules: plan.rulesMarkdown, examples: "", outDir: versionDir ?? outDir, maxRepairs, signal, onEvent,
-      validationOptions: { requireAgents: true }, ...(validate ? { validate } : {}),
-      repair: data => ask("repair", improvementRepairInstructions, { ...data, plan, contract }) });
+      validationOptions: { requireAgents: true, requireTutorial: true }, ...(validate ? { validate } : {}),
+      repair: data => ask("repair", improvementRepairInstructions, { ...data, plan, contract, ...styleInput }) });
     metadata.status = "validated";
     metadata.validation = result.validation;
     metadata.outputGameSha256 = hash(await fs.readFile(path.join(versionDir ?? outDir, "game.js"), "utf8"));
